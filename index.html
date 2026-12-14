@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meanwhile</title>
+<style>
+body{margin:0;background:#fffdf8;overflow:hidden}
+canvas{display:block;width:100vw;height:100dvh}
+</style>
+<canvas aria-label="Meanwhile. A little ink figure walks among garden rows and plants and harvests one crop every five minutes."></canvas>
+<script>
+const canvas=document.querySelector('canvas'), pen=canvas.getContext('2d')
+const {sin,cos,PI}=Math, tau=2*PI
+const mix=(a,b,v)=>a+(b-a)*v
+function smooth(x){x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}
+function line(...points){
+ pen.beginPath();pen.moveTo(...points[0])
+ for(const p of points.slice(1))pen.lineTo(...p)
+ pen.stroke()
+}
+function oval(x,y,w,h,angle=0,fill=ink){
+ pen.beginPath();pen.ellipse(x,y,w,h,angle,0,tau)
+ if(fill){pen.fillStyle=fill;pen.fill()}else pen.stroke()
+}
+// Two equal-length bones, with a choice of bend direction.
+function limb(a,b,length,side){
+ const dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(dx,dy)||.001
+ const k=side*Math.sqrt(Math.max(0,length*length-d*d/4))/d
+ line(a,[(a[0]+b[0])/2+dy*k,(a[1]+b[1])/2-dx*k],b)
+}
+const pacific=new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',second:'numeric',hourCycle:'h23'})
+function gardenClock(ms){
+ const p=Object.fromEntries(pacific.formatToParts(ms).map(i=>[i.type,+i.value]))
+ const day=Date.UTC(p.year,p.month-1,p.day)/86400000
+ const time=p.hour*3600+p.minute*60+p.second+ms%1000/1000-23400
+ return {time,age:day*52200+Math.min(52200,Math.max(0,time))}
+}
+let ink='#211f1b',paper='#fffdf8'
+// Fixed sky shared by all visitors. Sample both axes independently.
+const stars=(()=>{
+ let state=89134
+ const random=()=>((state=(Math.imul(1664525,state)+1013904223)>>>0)/4294967296)
+ return Array.from({length:86},()=>{
+   const bright=random()**3
+   return {u:random()-.5,v:random(),radius:.39+.71*bright,
+     alpha:.33+.58*bright,phase:random()*tau,rate:.45+random()*1.65,
+     hue:random()<.3?'#fff0d6':'#ecf4ff'}
+ })
+})()
+// All visitors sample the same half-hour block of the shared clock.
+function meteor(now,width,top){
+ const block=Math.floor(now/1800)
+ function sample(salt){
+   let n=block^salt
+   n=Math.imul(n^(n>>>16),0x7feb352d)
+   n=Math.imul(n^(n>>>15),0x846ca68b)
+   return ((n^(n>>>16))>>>0)/4294967296
+ }
+ if(!starPreview&&sample(91)>=.5)return
+ const age=starPreview?now%6-1.5:now-block*1800-90-1620*sample(19)
+ if(age<=0||age>=1.35)return
+ const room=-top-145
+ const dx=Math.min(width*.34,room*1.85)*(sample(83)<.5?-1:1)
+ const dy=room*(.27+.22*sample(71))
+ const x=width*(sample(57)-.5)*.34-dx/2
+ const y=top+room*(.09+.15*sample(12))
+ const head=Math.min(1,age/.91),tail=Math.max(0,(age-.44)/.91)
+ const size=Math.hypot(dx,dy)
+ pen.save();pen.translate(x,y);pen.rotate(Math.atan2(dy,dx))
+ pen.globalAlpha=smooth(age/.14)*(1-smooth((age-.7)/.65))
+ const trail=pen.createLinearGradient(tail*size,0,head*size,0)
+ trail.addColorStop(0,'#bfdbff00');trail.addColorStop(.72,'#d3e7ff80');trail.addColorStop(1,'#fffbea')
+ pen.fillStyle=trail;pen.beginPath();pen.moveTo(tail*size,0)
+ pen.lineTo(head*size,-.85);pen.lineTo(head*size,.85);pen.fill()
+ pen.globalAlpha*=1-smooth((age-.69)/.23)
+ pen.shadowColor='#c4e4ff';pen.shadowBlur=7
+ oval(head*size,0,1.65,1.25,0,'#fffef1')
+ pen.restore()
+}
+// Twelve 25-second passes per five-minute slot. Poses use 24 animation seconds.
+const direction=n=>n%2?-1:1
+const harvestDelay=145
+const plantKinds=[1,2,1,1,2,1,2,1,1,1,2,1,1,2,1,1,3,1,2,1,1,1,2,1]
+function populate(slot){
+ const first=slot-13
+ events=Array.from({length:14},(_,i)=>{
+   const id=first+i,lap=id*12+2
+   return {lap,count:plantKinds[((id%plantKinds.length)+plantKinds.length)%plantKinds.length],arrival:lap*24,last:lap*24}
+ })
+}
+function draw(seconds,time=30000,real=seconds){
+ const bedtime=time>=52175
+ const morning=time>=0&&time<25
+ const asleep=time<0||time>=52200
+ const home=bedtime||morning
+ // Sunrise starts at 06:00 Pacific, half an hour before the door opens.
+ const dawn=preview?smooth((time+12)/24):smooth((time+1800)/3150)
+ const dusk=preview?smooth((time-52176)/16):smooth((time-48600)/3600)
+ const dark=Math.max(dusk,1-dawn)
+ const sun=smooth((.68-dark)/.56)
+ const moon=smooth((dark-.55)/.4)
+ ink=dark>.57?'#f9efdb':'#211f1b'
+ paper=dark>.57?'#22314a':'#fffdf8'
+
+ const w=innerWidth,h=innerHeight,r=Math.min(3,devicePixelRatio||1)
+ if(canvas.width!==Math.round(w*r)||canvas.height!==Math.round(h*r)){
+ canvas.width=Math.round(w*r);canvas.height=Math.round(h*r)}
+ const scale=Math.min(w/460,h/460,1.65)
+ pen.setTransform(r,0,0,r,0,0);pen.clearRect(0,0,w,h)
+ const sky=pen.createLinearGradient(0,0,0,h)
+ const color=(a,b)=>'rgb('+a.map((v,i)=>Math.round(mix(v,b[i],dark))).join(',')+')'
+ sky.addColorStop(0,color([255,253,248],[15,25,49]))
+ sky.addColorStop(.48,color([255,253,248],[47,65,92]))
+ sky.addColorStop(1,color([255,253,248],[24,38,61]))
+ pen.fillStyle=sky;pen.fillRect(0,0,w,h)
+ pen.translate(w/2,h*.60);pen.scale(scale,scale)
+ pen.lineCap=pen.lineJoin='round';pen.strokeStyle=ink
+ const skyX=Math.min(184,w/scale*.35),skyY=-h/scale*.45
+ if(sun>0){
+   pen.save()
+   pen.translate(skyX,mix(-160,skyY,sun))
+   pen.globalAlpha=sun
+   const halo=pen.createRadialGradient(0,0,14,0,0,57)
+   halo.addColorStop(0,'#ffcb6550');halo.addColorStop(1,'#ffda8000')
+   pen.fillStyle=halo;pen.fillRect(-57,-57,114,114)
+   oval(0,0,15,15,0,'#ffcf70')
+   pen.strokeStyle='#df9b39';pen.lineWidth=1.25
+   for(let i=0;i<12;i++){
+     pen.rotate(tau/12);line([20,0],[i%2?24:27,0])
+   }
+   pen.restore()
+ }
+ if(dark>0){
+   pen.save();pen.globalAlpha=moon
+   const moonX=skyX,moonY=mix(-160,skyY,moon)
+   pen.fillStyle='#fff4cd';pen.beginPath()
+   pen.arc(moonX,moonY,17,-1.1,1.95,true)
+   pen.quadraticCurveTo(moonX-17,moonY-4,moonX+7.7,moonY-15.2);pen.fill()
+   for(const star of stars){
+     const x=star.u*w/scale,y=-151-star.v*(h/scale*.60-151)
+     if(Math.hypot(x-moonX,y-moonY)<24)continue
+     const flicker=.89+.11*sin(real*star.rate+star.phase)
+     pen.globalAlpha=moon*star.alpha*flicker*(.45+.55*smooth(star.v*3))
+     oval(x,y,star.radius,star.radius,0,star.hue)
+   }
+   if(dark>.8)meteor(real,w/scale,-h*.60/scale)
+   pen.restore()
+ }
+ const ground=x=>.6*sin(x*.028)+.24*sin(x*.091)+.1*sin(x*.37)
+ pen.lineWidth=1.55;pen.beginPath()
+ for(let i=-Math.ceil(w/scale/2);i<=w/scale/2+1;i++)pen.lineTo(i,-145+ground(i))
+ pen.stroke()
+ const lap=Math.floor(seconds/24),dir=bedtime?-1:direction(lap)
+ let t=seconds-lap*24
+ const ramp=(a,b)=>smooth((t-a)/(b-a))
+ const pulse=(a,b,c,d)=>ramp(a,b)-ramp(c,d)
+ const breath=sin(seconds*1.97)
+ const planting=events.find(e=>e.lap===lap)
+ const harvest=events.find(e=>lap-e.lap===harvestDelay)
+ const timber=harvest&&harvest.count>=5
+ const beds=events.filter(e=>e.lap<lap&&lap-e.lap<harvestDelay)
+ const target=harvest||planting||beds[(lap*7+Math.floor(lap/3))%beds.length]||
+   (lap%3===1?{lap:Math.max(3,lap)}:null)
+ const job=!!target&&!home&&!asleep
+ const task=job&&!planting&&!harvest?(!beds.length?0:lap%4):-1
+ const raking=task===0,watering=task===1,weeding=task===2,tending=task===3
+ // Ground coordinates are X and Z. Project upright ink drawings at their feet.
+ function project(x,z){
+   const k=380/(380+z)
+   return [x*k,225*(k-1),k]
+ }
+ function place(x,z){
+   const [u,v,k]=project(x,z)
+   pen.translate(u,v);pen.scale(k,k)
+ }
+ const rows=[0,145,-85,62,-45]
+ const depth=n=>rows[(Math.floor(n/12)*3+1)%5]
+ const plot=n=>[4,6,2,4,6,2][n%6]
+ const spot=n=>[-90,18,90,-54,54,-18][Math.floor(n/12)%6]
+ // Broken furrow edges and a few grass tufts indicate perspective.
+ pen.save()
+ for(const z of rows){
+   for(let i=0;i<2;i++){
+     pen.lineWidth=i?.8:1.15;pen.globalAlpha=i?.18:.39
+     for(let j=0;j<12;j++){
+       const x=-131+22*j
+       pen.beginPath()
+       for(let q=0;q<=16+5*sin(j+z);q++){
+         const [u,v]=project(x+q,z-8-i*6)
+         pen.lineTo(u,v+ground(x+q+z)*.8)
+       }
+       pen.stroke()
+     }
+   }
+ }
+ for(let j=0;j<54;j++){
+   const z=-400+((j*163)%524),x=(j%2?1:-1)*(165+(j*71)%330)
+   pen.save();place(x,z);pen.globalAlpha=.52;pen.lineWidth=1.25
+   line([-6,0],[6,0])
+   if(j%3===0){line([-4,-5],[0,0],[2,-8]);line([3,0],[7,-4])}
+   pen.restore()
+ }
+ pen.restore()
+ const objects=[]
+ function add(z,paint){objects.push({z,paint})}
+ // Cottage behind the vegetable beds. Its doorstep is the end of his walk.
+ const light=bedtime? smooth((time-52185)/2)*(1-smooth((time-52204)/3)):
+   time<0?smooth((time+16)/4):1-smooth(time/3)
+ const door=harvest&&!timber?pulse(14,15,17.5,18.5):morning?pulse(0,1,3,4):bedtime&&time<52200?pulse(6,7,9,10):0
+ pen.save();pen.translate(-153,-98);pen.scale(.76,.76)
+ pen.fillStyle=paper;pen.lineWidth=2.2
+ function shape(points,fill=paper){
+   pen.beginPath();for(const [x,y] of points)pen.lineTo(x,y)
+   pen.closePath();pen.fillStyle=fill;pen.fill();pen.stroke()
+ }
+ shape([[-58,0],[-58,-65],[0,-112],[58,-65],[58,0]])
+ shape([[-45,-75],[-45,-115],[-31,-115],[-31,-85]])
+ shape([[-48,-115],[-48,-121],[-28,-121],[-28,-115]])
+ shape([[-69,-62],[0,-120],[69,-62],[63,-57],[0,-109],[-63,-57]])
+ pen.lineWidth=1.7
+ oval(0,-77,8,8,0,null);line([-8,-77],[8,-77]);line([0,-85],[0,-69])
+ shape([[-44,-53],[-10,-53],[-10,-21],[-44,-21]],light>.01?'#ffe09b':paper)
+ line([-27,-53],[-27,-21]);line([-44,-37],[-10,-37]);line([-48,-19],[-6,-19])
+ if(light>0){
+   const glow=pen.createRadialGradient(-27,-37,0,-27,-37,52)
+   glow.addColorStop(0,'#ffd674aa');glow.addColorStop(1,'#ffd67400')
+   pen.globalAlpha=light;pen.fillStyle=glow;pen.fillRect(-79,-89,104,104);pen.globalAlpha=1
+ }
+ shape([[9,0],[9,-59],[45,-59],[45,0]],door>.15?'#111929':paper)
+ const edge=45-32*door
+ shape([[9,0],[9,-59],[edge,-59+5*door],[edge,-5*door]])
+ oval(edge-4,-29,1.9,1.9)
+ line([3,1],[51,1]);line([0,5],[53,5])
+ pen.lineWidth=1.15
+ for(let i=0;i<6;i++)line([-62+i*4,-62-i*3],[-56+i*4,-62-i*3])
+ for(let i=0;i<5;i++){
+   const f=(real*.11+i/5)%1
+   pen.globalAlpha=(1-f)*.42
+   oval(-38+13*f+4*sin(f*6),-127-44*f,4+7*f,3+5*f,0,null)
+ }
+ pen.restore()
+ // A permanent little stack beside the cottage.
+ function log(x,y){
+   pen.lineWidth=1.45
+   shape([[x-12,y-4],[x+10,y-4],[x+10,y+4],[x-12,y+4]])
+   oval(x+10,y,4,4,0,paper);oval(x+10,y,4,4,0,null);oval(x+10,y,1,1)
+ }
+ pen.save();pen.translate(-84,-96);pen.scale(.78,.78)
+ log(-8,0);log(8,-1);log(0,-8)
+ if(events.some(e=>e.count>=5&&seconds>=(e.lap+harvestDelay)*24+16&&seconds<(e.lap+harvestDelay+12)*24+16))log(-1,-16)
+ pen.restore()
+ // Side view, seat top 25 units above the ground.
+ add(.1,()=>{
+   place(146,0);pen.scale(-1,1)
+   oval(0,0,23,2,0,'#211f1b1c')
+   pen.lineWidth=2.6
+   line([-14,0],[-11,-25],[-16,-58])
+   line([14,0],[11,-25])
+   pen.lineWidth=1.65
+   line([-12,-10],[12,-10])
+   shape([[-18,-60],[-14,-60],[-12,-43],[-16,-43]])
+   shape([[-14,-25],[14,-25],[14,-22],[-14,-22]])
+   line([-13,-39],[8,-39],[9,-25])
+ })
+ const stepsTo=(n,d)=>Math.max(1,Math.min(7,Math.round((104+d*spot(n))/32)))
+ const plantTime=n=>4+stepsTo(n,direction(n))*.59+1.15
+ const weight=e=>1+.19*Math.min(6,e.count-1)
+ for(const e of events){
+   const n=e.lap,d=direction(n),age=seconds-24*n
+   if(seconds<e.arrival||((asleep||home)&&age<0))continue
+   if(age<2.75){
+     const drop=smooth((seconds-e.arrival)/1.75)
+     const bounce=Math.max(0,1-Math.abs(seconds-e.arrival-1.95)/.2)
+     const sx=d*(-104+20*sin(drop*8)*(1-drop)),sy=-5-178*(1-drop)-6*bounce
+     const fill=smooth((seconds-e.arrival)/60)
+     const pop=Math.max(0,1-(seconds-e.last)*1.35)
+     const k=weight(e)+.32*sin(PI*pop)
+     pen.save();pen.translate(sx,sy-3*(k-1))
+     oval(0,0,3*k,5*k,.68)
+     if(age<0){
+       pen.lineWidth=1.25;pen.globalAlpha=.65
+       pen.beginPath();pen.arc(0,0,9+5*k,-PI/2,tau*fill-PI/2);pen.stroke()
+     }
+     pen.restore()
+   }
+   const grown=age-plantTime(n)
+   const cut=age-24*harvestDelay-(5.15+stepsTo(n,-1)*.59)
+   if(grown>=0&&cut<.3){
+    add(depth(n),()=>{
+     place(spot(n),depth(n))
+     const lift=smooth((cut+.4)/.7)
+     pen.scale(1-.6*lift,1-.95*lift)
+     pen.globalAlpha=1-lift
+     oval(0,-1,7,1.8)
+     const tree=e.count>=5, maturity=smooth(grown/1550)
+     const height=9*smooth(grown/75)+maturity*(tree?65+Math.min(24,(e.count-5)*3):13+6*(e.count-1))
+     if(height<.05)return
+     pen.rotate(.035*sin(seconds*1.5+n))
+     pen.lineWidth=1.5+(tree?2.4*maturity:0)
+     line([0,0],[1,-height*.55],[0,-height])
+     for(let i=0;i<(tree?8:4);i++){
+       const side=i%2?1:-1
+       const size=smooth((grown-2-i*13)/17)*(1+.28*maturity)
+       if(!size)continue
+       pen.save();pen.translate(0,-height*(.34+.078*i))
+       pen.scale(side*size,size)
+       pen.lineWidth=1.35
+       pen.beginPath();pen.moveTo(0,0);pen.quadraticCurveTo(2,-8,10,-7)
+       pen.quadraticCurveTo(8,0,0,0);pen.fillStyle=paper;pen.fill();pen.stroke()
+       pen.restore()
+     }
+     pen.translate(0,-height)
+     if(tree){
+       const r=smooth((grown-240)/1350)
+       if(r>0){
+        pen.scale(r,r);pen.lineWidth=1.8
+        pen.beginPath()
+        for(let i=0;i<=120;i++){
+          const a=i*tau/120,radius=26+2*sin(9*a+n)+1.5*cos(5*a)
+          pen.lineTo(radius*cos(a),radius*sin(a)-5)
+        }
+        pen.fillStyle=paper;pen.fill();pen.stroke()
+        line([0,25],[0,8],[-9,0]);line([0,14],[10,5])
+        pen.lineWidth=1.1
+        for(const [x,y] of [[-15,-7],[5,-18],[12,-4]])line([x-3,y-1],[x,y+1],[x+3,y-2])
+       }
+     }else if(e.count>1){
+       const bud=smooth((grown-420)/700)
+       if(bud>0){
+        pen.scale(bud,bud);pen.lineWidth=1.25
+        for(let i=0;i<6;i++){pen.rotate(PI/3);oval(0,-5,2.6,4,0,null)}
+        oval(0,0,2,2)
+       }
+     }
+    })
+   }
+ }
+ const count=job?stepsTo(target.lap,dir):4,stop=4+count*.59
+ // Give chores five seconds at the bed, borrowing from the seated rest.
+ const action=t-stop
+ if(task>=0&&action>0){
+   t-=Math.min(2.5,action/2)
+   t+=2.5*smooth((seconds-lap*24-16)/2)
+ }
+ const stroke=tau*(action-.5)/1.32
+ const work=pulse(stop,stop+.25,stop+2.2,stop+2.48)
+ const tug=weeding?pulse(stop+1.02,stop+1.22,stop+1.96,stop+2.32):0
+ function steps(start,num){
+  const u=Math.max(0,Math.min(1,(t-start)/(.59*num)))
+  return num*(u-.46*sin(tau*u)/tau)
+ }
+ const u=Math.max(0,Math.min(1,(t-2)/6))
+ const step=harvest?steps(4,count)+steps(stop+2.5,8-count)+steps(11.65,5)+steps(17.75,7):job?steps(4,count)+steps(stop+2.5,8-count):8*(u-.62*sin(tau*u)/tau)
+ const walk=harvest?pulse(4,4.38,stop-.38,stop)+pulse(stop+2.5,stop+2.88,14.35,14.8)+pulse(17.75,18.2,21.45,21.9):job?pulse(4,4.38,stop-.38,stop)+pulse(stop+2.5,stop+2.88,11.22,11.6):pulse(2,2.85,7.15,8)
+ const pour=watering?pulse(stop,stop+.55,stop+1.85,stop+2.4):0
+ const pat=tending?pulse(stop+.65,stop+.92,stop+1.65,stop+2):0
+ const bendDown=harvest?pulse(stop+.12,stop+.9,stop+1.4,stop+2.4)+(timber?.7:0)*pulse(15,15.85,16.12,17):raking?work*(.21+.09*cos(stroke)):
+   weeding?pulse(stop,stop+.45,stop+1.02,stop+1.35)*(1-.05*sin(action*12)**2):
+   watering?.18*pour:tending?pulse(stop,stop+.76,stop+1.74,stop+2.45):job?pulse(1.95,2.7,2.92,3.85)+pulse(stop+.2,stop+1,stop+1.55,stop+2.42):0
+ const carrying=planting&&t>=2.75&&t<plantTime(lap)
+ const sit=dir===1&&!home?pulse(job?12:10,job?13.45:11.45,18,19.45):0
+ const fold=sin(PI*sit)
+ const crouch=harvest?0:pulse(20.45,20.81,20.81,21.03)+.6*pulse(21.43,21.61,21.61,21.98)
+ const flight=harvest?0:Math.max(0,1-((t-21.23)/.22)**2)
+ const correction=job?dir*spot(target.lap)-(raking?50:watering?35:24)+128-32*count:0
+ // Turn toward the beds before lowering onto the chair.
+ const pivot=dir===1&&!home?ramp(job?11.5:8.4,job?12.1:9.4):0
+ const facing=pivot>=.5?-1:dir
+ const x=-128+32*step+correction*(step<count?smooth(step/count):smooth((8-step)/(8-count)))
+ const z=job?depth(target.lap)*(step<=count?smooth(step/count):smooth((8-step)/(8-count))):40*sin(PI*step/8)
+ const travel=morning?1-step/8:step/8
+ const delivery=harvest?pulse(stop+2.5,14.75,17.75,21.9):0
+ const loaded=harvest&&action>=1.15&&t<16
+ const visibility=morning?ramp(1.35,2.4):1-ramp(7.8,8.8)
+ if(!asleep&&(!home||visibility>0))add(home?travel*300:harvest?mix(z,260,delivery):z,()=>{
+ if(home){
+   pen.globalAlpha=visibility
+   pen.translate(mix(morning?128:-128,-132,travel)-(!morning?32*sin(PI*travel):0),-98*travel)
+   const k=1-.61*travel;pen.scale(dir*k,k)
+ }else if(harvest&&action>=2.5){
+   const [px,py,pk]=project(spot(target.lap)+24,depth(target.lap))
+   const returning=t>=17.75
+   pen.translate(mix(returning?-128:px,timber?-70:-132,delivery),mix(returning?0:py,-96,delivery))
+   const k=mix(returning?1:pk,timber?.78:.39,delivery)
+   pen.scale(-k,k)
+   if(!timber)pen.globalAlpha=1-pulse(15,15.85,17,17.75)
+ }else{place(dir*x,z);pen.scale(facing,1)}
+ oval(0,0,19,2.35,0,'#211f1b24')
+ const hip=[-18*sit-3*fold-4*crouch,-48+32*bendDown+21*sit+9*crouch-19*flight-2*walk*cos(tau*step)]
+ const look=(job?pulse(0,.4,.85,1.58):pulse(.35,.9,1.45,1.9))+pulse(13,14,16,16.8)+pulse(19.6,20,20.5,20.8)
+ const inspect=(job?pulse(1.35,1.95,11.6,12):pulse(8,8.65,9.4,10))+pulse(16.85,17.2,17.65,18)
+ const lean=14*bendDown+4*walk+14*fold+7*inspect-7*sit+4*crouch+.7*breath
+ const neck=[hip[0]+lean,hip[1]-34+.016*lean*lean+breath*.7]
+ pen.lineWidth=3
+ for(const s of [-1,1]){
+ const p=step+(s===1?0:1),f=p%2
+ const swing=Math.max(0,f-1)
+ const offset=16-32*f+64*smooth(swing)
+ const foot=[mix(mix(9*s,offset,walk),s===1?10:0,sit),-2-11*sin(PI*swing)*walk-22*flight]
+ limb(hip,foot,25,1)
+ oval(foot[0]+3,foot[1],5.8,1.95,-.09+.28*flight)
+ }
+ // A little backward glance, a scratch, hands braced on the ground.
+ const scratch=job?0:pulse(8.2,8.7,9.5,9.98)
+ const shoulder=[neck[0],neck[1]+5]
+ // A rigid rake pivots through both grips. Lift its teeth on the return.
+ const grip=raking?pulse(1,1.65,11.4,12):0
+ const rakeX=19+work*(13+6*cos(stroke)),rakeY=-13+work*(9-5*Math.max(0,-sin(stroke)))
+ const theta=.05+work*(.18+.08*cos(stroke))
+ const shaft=d=>[rakeX-d*sin(theta),rakeY-d*cos(theta)]
+ if(grip>0){
+   pen.save();pen.globalAlpha=grip
+   pen.lineWidth=2.3;line(shaft(0),shaft(76))
+   pen.lineWidth=1.65;line([rakeX-8,rakeY],[rakeX+8,rakeY])
+   for(let i=-8;i<=8;i+=4)line([rakeX+i,rakeY],[rakeX+i-1,rakeY+3])
+   if(work>.9){
+     for(let i=0;i<4;i++){
+       const f=((action-.5)/1.32+i*.05+1)%1
+       if(f<.5)oval(rakeX+f*23,-1-(i+1)*sin(f*tau),1,.72)
+     }
+   }
+   pen.restore()
+ }
+ function weed(x,y,rotation,alpha){
+   pen.save();pen.globalAlpha=alpha;pen.translate(x,y);pen.rotate(rotation)
+   pen.lineWidth=1.4;line([-6,-9],[0,0],[5,-8]);line([0,0],[-1,-13])
+   line([-4,-6],[-6,-5]);line([3,-5],[6,-4])
+   if(tug>0){line([-2,4],[0,0],[2,5]);line([0,0],[0,6])}
+   pen.restore()
+ }
+ if(weeding&&action<2.07)weed(14,-1,0,ramp(stop,stop+.22))
+ function arm(s){
+ // Opposite leg leads. The forearm trails the shoulder slightly.
+ const phase=PI*step
+ const reach=-cos(phase)*walk*s
+ let ax=shoulder[0]+s*6+reach*17,ay=shoulder[1]+32-6*reach*reach
+ ax=mix(ax,s<0?-12:2,sit);ay=mix(ay,s<0?-40:-30,sit)
+ if(s===1){ax=mix(ax,neck[0]+15,scratch);ay=mix(ay,neck[1]-8+2*sin(32*t),scratch)}
+ ax+=s*22*flight;ay-=29*flight
+ const hold=harvest?pulse(stop,stop+.84,16,16.92):raking?grip:weeding?(s===1?work:0):job&&s===1?(watering?pulse(.4,1.15,11.6,12):pulse(tending?stop:1.9,tending?stop+.65:2.63,stop+1.65,stop+2.45)):0
+ ax=mix(ax,24,hold);ay=mix(ay,mix(shoulder[1]+18,-4,bendDown),hold)
+ if(harvest&&hold>0){
+   ax=mix(ax,18+s*6,hold);ay=mix(ay,mix(shoulder[1]+23,-5,bendDown),hold)
+   if(s===1&&loaded){
+     pen.save();pen.translate(ax-5,ay)
+     if(timber){log(0,0);log(0,-8)}
+     else{
+       pen.lineWidth=1.6
+       for(const i of [-1,0,1]){line([0,0],[i*8,-15]);oval(i*8,-14,3,5,i*.45)}
+       shape([[-12,-5],[12,-5],[8,6],[-8,6]])
+       line([-9,0],[9,0])
+     }
+     pen.restore()
+   }
+ }
+ if(s===1&&watering){
+   ax=mix(ax,17-4*pour,hold);ay=mix(ay,shoulder[1]+29-4*pour,hold)
+ }
+ if(s===1&&tending){ax-=7*pat;ay-=pat*(3+3*cos(16*t))}
+ if(s<0&&!harvest){ax=mix(ax,-5,bendDown);ay=mix(ay,-23,bendDown)}
+ if(raking){
+   const hand=shaft(s===1?46:60)
+   ax=mix(ax,hand[0],grip);ay=mix(ay,hand[1],grip)
+ }
+ if(weeding&&s===1){
+   ax=mix(ax,14+15*tug,work);ay=mix(ay,Math.max(shoulder[1]+22,-4-52*tug),work)
+   if(action>=2.07){
+     const f=smooth((action-3.25)/.82)
+     weed(mix(ax,48,f),mix(ay,-2,f)-27*sin(PI*f),f*5,1-smooth((action-3.8)/.65))
+   }
+ }
+ const blend=job?walk*(1-hold):pulse(1.85,2.7,7.3,8.1)
+ if(blend>0){
+   const upper=.37*reach-.12+.06*s
+   const lower=-.44*cos(phase-.32)*walk*s+.16+.14*Math.max(0,reach)
+   const elbow=[shoulder[0]+16.5*sin(upper),shoulder[1]+16.5*cos(upper)]
+   const hand=[elbow[0]+16.5*sin(lower),elbow[1]+16.5*cos(lower)]
+   const bend=Math.sqrt(Math.max(0,16.5**2-265))
+   const joint=[mix(shoulder[0]+s*(3+32*bend/Math.sqrt(1060)),elbow[0],blend),
+                mix(shoulder[1]+16-6*bend/Math.sqrt(1060),elbow[1],blend)]
+   ax=mix(ax,hand[0],blend);ay=mix(ay,hand[1],blend)
+   line(shoulder,joint,[ax,ay])
+ }else limb(shoulder,[ax,ay],16.5,s<0?-1:1)
+ oval(ax,ay,2,2.6)
+ if(s===1&&carrying)oval(ax,ay,3*weight(planting),5*weight(planting),.68)
+ if(s===1&&watering&&hold>0){
+   pen.save();pen.translate(ax,ay);pen.scale(hold,hold);pen.rotate(.82*pour)
+   pen.lineWidth=1.7
+   oval(-3,6,7,6,0,null)
+   line([6,13],[18,5],[19,7],[7,18])
+   pen.fillStyle=paper;pen.fillRect(-9,6,17,14);pen.strokeRect(-9,6,17,14)
+   line([17,4],[21,8]);line([-9,9],[8,9])
+   pen.restore()
+   if(pour>.55){
+     const angle=.82*pour
+     const ox=ax+19*cos(angle)-6*sin(angle),oy=ay+19*sin(angle)+6*cos(angle)
+     for(let i=0;i<8;i++){
+       const f=(t*1.95+i/8)%1
+       oval(mix(ox,35+5*sin(i*7),f),mix(oy,-1,f*f),.72,1.6,.08)
+       if(f>.8)oval(35+6*sin(i*7),-1-2*sin((f-.8)*5*PI),.8,.7)
+     }
+   }
+ }
+ }
+ arm(-1);line(hip,neck);arm(1)
+ // Face turns through center at the shared boundary between walks.
+ const turn=dir===1&&!home?Math.abs(1-2*pivot):1-2*ramp(22.4,23.55)
+ pen.translate(neck[0],neck[1]-15)
+ pen.rotate((.24*inspect-.32*look+.05*breath*walk)*turn)
+ pen.lineWidth=2.65;oval(0,0,16,15.7,-.1,paper);oval(0,0,16,15.7,-.1,null)
+ const gaze=job?turn:turn*(1-1.8*pulse(3.4,3.74,4.28,4.62))
+ const blink=Math.pow(Math.max(0,cos(seconds*1.66)),150)
+ for(const s of [-1,1]){
+ const ex=7*gaze+s*3.8,ey=1-4*look+2*inspect
+ if(sit>.95&&t>14&&t<16){pen.lineWidth=1.5;line([ex-1.7,ey],[ex,ey-1],[ex+1.7,ey])}
+ else oval(ex,ey,1.23+blink,2.3-1.85*blink)
+ }
+ })
+ objects.sort((a,b)=>b.z-a.z)
+ for(const obj of objects){pen.save();obj.paint();pen.restore()}
+}
+addEventListener("hashchange",()=>location.reload())
+const cycle=['#cycle','#harvest','#logs'].includes(location.hash)
+const starPreview=location.hash==="#shooting-star"
+const sunrise=location.hash==='#sunrise'
+const preview=sunrise||starPreview||location.hash==='#bedtime'||location.protocol==='file:'
+const rest=location.hash==="#rest"
+const chores=location.hash==="#chores"
+const demo=location.hash==='#demo'
+let events=[],epoch=0,offset=0
+const fps=25
+let previous=-1
+function frame(){
+ const tick=Math.floor((Date.now()+offset-epoch)*fps/1000)
+ if(tick!==previous){
+   const elapsed=tick/fps
+   if(cycle){
+     const reel=elapsed+(location.hash==='#logs'?78:location.hash==='#harvest'?30:0)
+     const slot=24+Math.floor(reel/48)%2
+     populate(slot,true)
+     draw((slot*12+2)*24+reel%48)
+   }else if(rest)draw(5+elapsed%16)
+   else if(chores)draw(24*(16+Math.floor(elapsed/13)%4)+2+elapsed%13)
+   else if(starPreview)draw(52200,56000,elapsed)
+   else if(preview){
+     const phase=(elapsed+(sunrise?38:0))%84
+     const time=phase<34?52176+phase:phase-60
+     draw(time<0?52200:time>=52200?52200:time,time,elapsed)
+   }else if(demo)draw(elapsed)
+   else{
+     const {age,time}=gardenClock(epoch+elapsed*1000)
+     populate(Math.floor(age/300))
+     draw(age*24/25,time,elapsed)
+   }
+   previous=tick
+ }
+ requestAnimationFrame(frame)
+}
+const start=Date.now()
+epoch=start;offset=0
+function frame(){
+ const ms=Date.now()+offset-epoch
+ if(cycle){
+   const reel=ms/1000+(location.hash==='#logs'?78:location.hash==='#harvest'?30:0)
+   const slot=24+Math.floor(reel/48)%2
+   populate(slot)
+   draw((slot*12+2)*24+reel%48)
+ }else if(rest)draw(5+(ms/1000)%16)
+ else if(chores)draw(24*(16+Math.floor(ms/1000/13)%4)+2+(ms/1000)%13)
+ else if(starPreview)draw(52200,56000,ms/1000)
+ else if(preview){
+   const phase=(ms/1000+(sunrise?38:0))%84
+   const time=phase<34?52176+phase:phase-60
+   draw(time<0?52200:time>=52200?52200:time,time,ms/1000)
+ }else{
+   const {age,time}=gardenClock(Date.now())
+   populate(Math.floor(age/300))
+   draw(age*24/25,time,age)
+ }
+ requestAnimationFrame(frame)
+}
+frame()
+</script></html>
