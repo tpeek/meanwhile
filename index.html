@@ -579,4 +579,16 @@ function frame(){
  requestAnimationFrame(frame)
 }
 frame()
+
+// Count live visits once, outside the animation loop.
+if (location.origin === 'https://tpeek.github.io' &&
+    ['/meanwhile/', '/meanwhile/index.html'].includes(location.pathname) &&
+    window.top === window && !preview && !cycle && !rest && !chores && !demo &&
+    !navigator.globalPrivacyControl && navigator.doNotTrack !== '1') {
+ const pixel = new Image()
+ pixel.fetchPriority = 'low'
+ pixel.referrerPolicy = 'no-referrer'
+ const params = new URLSearchParams({p: '/meanwhile/', rnd: String(Math.random())})
+ pixel.src = 'https://tpeek-meanwhile.goatcounter.com/count?' + params
+}
 </script></html>
