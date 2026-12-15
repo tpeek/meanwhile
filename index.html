@@ -336,7 +336,9 @@ function draw(seconds,time=30000,real=seconds){
  }
  const tools=raking||watering
  const canX=176,canZ=-58
- const dock=raking?-184:-canX,dockZ=watering?canZ:0
+ const treeX=-199,rakeDock=-178
+ const restingAngle=Math.asin((rakeDock+19-treeX-5)/76)
+ const dock=raking?rakeDock:-canX,dockZ=watering?canZ:0
  const bedZ=tools?depth(target.lap):0
  // Keep the original pickup and work poses, giving longer walks more time.
  const routeTime=t
@@ -365,9 +367,28 @@ function draw(seconds,time=30000,real=seconds){
    pen.fillStyle=paper;pen.fillRect(-9,6,17,14);pen.strokeRect(-9,6,17,14)
    line([17,4],[21,8]);line([-9,9],[8,9]);pen.restore()
  }
+ // The shade tree stays behind the farmer and anchors the resting handle.
+ add(.05,()=>{
+   place(treeX,0)
+   oval(0,0,20,2,0,'#211f1b20')
+   pen.lineWidth=1.8
+   const trunk=new Path2D('M-11 0 Q-4 -4 -5 -23 L-4 -54 Q-5 -68 -15 -79 L-12 -81 L-3 -71 L-1 -91 L3 -90 L3 -74 L14 -84 L16 -81 Q4 -68 5 -59 L5 -23 Q5 -4 12 0 Z')
+   pen.fillStyle=paper;pen.fill(trunk);pen.stroke(trunk)
+   pen.lineWidth=1.1
+   oval(-1,-32,1.7,3.8,-.2,null)
+   line([-2,-17],[-2,-8],[-4,-4]);line([2,-55],[1,-48])
+   line([-17,0],[-12,-1],[-14,-6]);line([12,0],[16,-5])
+   pen.translate(0,-73);pen.rotate(.018*sin(real*1.4))
+   const crown=new Path2D('M-17 1 C-29 2 -32 -10 -26 -16 C-32 -23 -26 -34 -19 -34 C-20 -43 -10 -49 -4 -46 C3 -55 15 -50 16 -42 C26 -44 31 -32 27 -26 C38 -19 33 -6 26 -5 C25 5 14 9 8 5 Q1 12 -7 6 Q-15 8 -17 1 Z')
+   pen.lineWidth=2;pen.fill(crown);pen.stroke(crown)
+   pen.lineWidth=1.3
+   for(const [x,y] of [[-18,-22],[2,-36],[15,-13],[-6,-8]]){
+     pen.beginPath();pen.moveTo(x-4,y-2);pen.quadraticCurveTo(x,y+3,x+4,y-2);pen.stroke()
+   }
+ })
  add(0,()=>{
-   place(-184,0)
-   if(!(held&&raking))rakeHead(19,-3,[19-76*sin(.05),-3-76*cos(.05)])
+   place(rakeDock,0)
+   if(!(held&&raking))rakeHead(19,-3,[19-76*sin(restingAngle),-3-76*cos(restingAngle)])
  })
  add(canZ,()=>{
    place(canX,canZ);pen.scale(-1,1)
@@ -497,7 +518,7 @@ function draw(seconds,time=30000,real=seconds){
  // A rigid rake pivots through both grips. Lift its teeth on the return.
  const grip=raking?grab:0
  const rakeX=19*toolReach+work*(13+6*cos(stroke)),rakeY=-3-10*raised+work*(9-5*Math.max(0,-sin(stroke)))
- const theta=.05+work*(.18+.08*cos(stroke))
+ const theta=mix(restingAngle,.05,raised)+work*(.18+.08*cos(stroke))
  const shaft=d=>[rakeX-d*sin(theta),rakeY-d*cos(theta)]
  if(raking&&held){
    pen.save()
