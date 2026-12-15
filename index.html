@@ -334,10 +334,47 @@ function draw(seconds,time=30000,real=seconds){
     })
    }
  }
- const count=job?stepsTo(target.lap,dir):4,stop=4+count*.59
+ const tools=raking||watering
+ const dock=raking?-184:-199
+ const clock=t
+ const grab=tools?pulse(2.1,2.65,19.35,19.9):0
+ const raised=tools?pulse(2.65,3.65,18.35,19.35):0
+ const held=tools&&clock>=2.65&&clock<19.35
+ function rakeHead(x,y,top){
+   pen.lineWidth=2.3;line([x,y],top)
+   pen.lineWidth=1.65;line([x-8,y],[x+8,y])
+   for(let i=-8;i<=8;i+=4)line([x+i,y],[x+i-1,y+3])
+ }
+ function can(x,y,angle){
+   pen.save();pen.translate(x,y);pen.rotate(angle);pen.lineWidth=1.7
+   oval(-3,6,7,6,0,null)
+   line([6,13],[18,5],[19,7],[7,18])
+   pen.fillStyle=paper;pen.fillRect(-9,6,17,14);pen.strokeRect(-9,6,17,14)
+   line([17,4],[21,8]);line([-9,9],[8,9]);pen.restore()
+ }
+ add(0,()=>{
+   place(-184,0)
+   if(!(held&&raking))rakeHead(19,-3,[19-76*sin(.05),-3-76*cos(.05)])
+ })
+ add(0,()=>{
+   place(199,0);pen.scale(-1,1)
+   if(!(held&&watering))can(17,-20,0)
+ })
+ // Each trip starts and ends with both feet still at the tool's home.
+ const dest=tools?dir*spot(target.lap)-(raking?50:35):0
+ const legs=tools?[[0,2,-128,dock],[4,9,dock,dest],[13,18,dest,dock],[20,24,dock,128]]:[]
+ const leg=legs.find(([a,b])=>clock>=a&&clock<b)
+ const progress=leg?smooth((clock-leg[0])/(leg[1]-leg[0])):0
+ const routeX=leg?mix(leg[2],leg[3],progress):clock<9||clock>=18?dock:dest
+ const routeZ=tools?depth(target.lap)*pulse(4,9,13,18):0
+ const pace=leg?progress*2*Math.max(1,Math.round(Math.hypot(leg[3]-leg[2],leg[0]===4||leg[0]===13?depth(target.lap):0)/64)):0
+ const reverse=tools&&clock<2
+ const returningTool=tools?pulse(12.5,13.35,17.6,18.3):0
+ const count=job?stepsTo(target.lap,dir):4,stop=tools?9:4+count*.59
  // Give chores five seconds at the bed, borrowing from the seated rest.
  const action=t-stop
- if(task>=0&&action>0){
+ if(tools)t=clock<9?clock:clock<=13?9+action*.625:clock-1.5
+ else if(task>=0&&action>0){
    t-=Math.min(2.5,action/2)
    t+=2.5*smooth((seconds-lap*24-16)/2)
  }
@@ -349,24 +386,24 @@ function draw(seconds,time=30000,real=seconds){
   return num*(u-.46*sin(tau*u)/tau)
  }
  const u=Math.max(0,Math.min(1,(t-2)/6))
- const step=harvest?steps(4,count)+steps(stop+2.5,8-count)+steps(11.65,5)+steps(17.75,7):job?steps(4,count)+steps(stop+2.5,8-count):8*(u-.62*sin(tau*u)/tau)
- const walk=harvest?pulse(4,4.38,stop-.38,stop)+pulse(stop+2.5,stop+2.88,14.35,14.8)+pulse(17.75,18.2,21.45,21.9):job?pulse(4,4.38,stop-.38,stop)+pulse(stop+2.5,stop+2.88,11.22,11.6):pulse(2,2.85,7.15,8)
+ const step=tools?pace:harvest?steps(4,count)+steps(stop+2.5,8-count)+steps(11.65,5)+steps(17.75,7):job?steps(4,count)+steps(stop+2.5,8-count):8*(u-.62*sin(tau*u)/tau)
+ const walk=tools?(leg?smooth((clock-leg[0])/.35)*smooth((leg[1]-clock)/.35):0):harvest?pulse(4,4.38,stop-.38,stop)+pulse(stop+2.5,stop+2.88,14.35,14.8)+pulse(17.75,18.2,21.45,21.9):job?pulse(4,4.38,stop-.38,stop)+pulse(stop+2.5,stop+2.88,11.22,11.6):pulse(2,2.85,7.15,8)
  const pour=watering?pulse(stop,stop+.55,stop+1.85,stop+2.4):0
  const pat=tending?pulse(stop+.65,stop+.92,stop+1.65,stop+2):0
  const bendDown=harvest?pulse(stop+.12,stop+.9,stop+1.4,stop+2.4)+(timber?.7:0)*pulse(15,15.85,16.12,17):raking?work*(.21+.09*cos(stroke)):
    weeding?pulse(stop,stop+.45,stop+1.02,stop+1.35)*(1-.05*sin(action*12)**2):
-   watering?.18*pour:tending?pulse(stop,stop+.76,stop+1.74,stop+2.45):job?pulse(1.95,2.7,2.92,3.85)+pulse(stop+.2,stop+1,stop+1.55,stop+2.42):0
+   watering?.73*(grab-raised)+.18*pour:tending?pulse(stop,stop+.76,stop+1.74,stop+2.45):job?pulse(1.95,2.7,2.92,3.85)+pulse(stop+.2,stop+1,stop+1.55,stop+2.42):0
  const carrying=planting&&t>=2.75&&t<plantTime(lap)
- const sit=dir===1&&!home?pulse(job?12:10,job?13.45:11.45,18,19.45):0
+ const sit=tools?0:dir===1&&!home?pulse(job?12:10,job?13.45:11.45,18,19.45):0
  const fold=sin(PI*sit)
- const crouch=harvest?0:pulse(20.45,20.81,20.81,21.03)+.6*pulse(21.43,21.61,21.61,21.98)
- const flight=harvest?0:Math.max(0,1-((t-21.23)/.22)**2)
+ const crouch=tools?0:harvest?0:pulse(20.45,20.81,20.81,21.03)+.6*pulse(21.43,21.61,21.61,21.98)
+ const flight=tools?0:harvest?0:Math.max(0,1-((t-21.23)/.22)**2)
  const correction=job?dir*spot(target.lap)-(raking?50:watering?35:24)+128-32*count:0
  // Turn toward the beds before lowering onto the chair.
- const pivot=dir===1&&!home?ramp(job?11.5:8.4,job?12.1:9.4):0
- const facing=pivot>=.5?-1:dir
- const x=-128+32*step+correction*(step<count?smooth(step/count):smooth((8-step)/(8-count)))
- const z=job?depth(target.lap)*(step<=count?smooth(step/count):smooth((8-step)/(8-count))):40*sin(PI*step/8)
+ const pivot=tools?0:dir===1&&!home?ramp(job?11.5:8.4,job?12.1:9.4):0
+ const facing=reverse?-dir:pivot>=.5?-1:dir
+ const x=tools?routeX:-128+32*step+correction*(step<count?smooth(step/count):smooth((8-step)/(8-count)))
+ const z=tools?routeZ:job?depth(target.lap)*(step<=count?smooth(step/count):smooth((8-step)/(8-count))):40*sin(PI*step/8)
  const travel=morning?1-step/8:step/8
  const delivery=harvest?pulse(stop+2.5,14.75,17.75,21.9):0
  const loaded=harvest&&action>=1.15&&t<16
@@ -386,13 +423,13 @@ function draw(seconds,time=30000,real=seconds){
  }else{place(dir*x,z);pen.scale(facing,1)}
  oval(0,0,19,2.35,0,'#211f1b24')
  const hip=[-18*sit-3*fold-4*crouch,-48+32*bendDown+21*sit+9*crouch-19*flight-2*walk*cos(tau*step)]
- const look=(job?pulse(0,.4,.85,1.58):pulse(.35,.9,1.45,1.9))+pulse(13,14,16,16.8)+pulse(19.6,20,20.5,20.8)
- const inspect=(job?pulse(1.35,1.95,11.6,12):pulse(8,8.65,9.4,10))+pulse(16.85,17.2,17.65,18)
- const lean=14*bendDown+4*walk+14*fold+7*inspect-7*sit+4*crouch+.7*breath
+ const look=tools?0:(job?pulse(0,.4,.85,1.58):pulse(.35,.9,1.45,1.9))+pulse(13,14,16,16.8)+pulse(19.6,20,20.5,20.8)
+ const inspect=tools?Math.max(grab,work)*(1-returningTool):(job?pulse(1.35,1.95,11.6,12):pulse(8,8.65,9.4,10))+pulse(16.85,17.2,17.65,18)
+ const lean=-12*returningTool+14*bendDown+4*walk+14*fold+7*inspect-7*sit+4*crouch+.7*breath
  const neck=[hip[0]+lean,hip[1]-34+.016*lean*lean+breath*.7]
  pen.lineWidth=3
  for(const s of [-1,1]){
- const p=step+(s===1?0:1),f=p%2
+ const p=(returningTool>.5?20-step:step)+(s===1?0:1),f=p%2
  const swing=Math.max(0,f-1)
  const offset=16-32*f+64*smooth(swing)
  const foot=[mix(mix(9*s,offset,walk),s===1?10:0,sit),-2-11*sin(PI*swing)*walk-22*flight]
@@ -403,15 +440,13 @@ function draw(seconds,time=30000,real=seconds){
  const scratch=job?0:pulse(8.2,8.7,9.5,9.98)
  const shoulder=[neck[0],neck[1]+5]
  // A rigid rake pivots through both grips. Lift its teeth on the return.
- const grip=raking?pulse(1,1.65,11.4,12):0
- const rakeX=19+work*(13+6*cos(stroke)),rakeY=-13+work*(9-5*Math.max(0,-sin(stroke)))
+ const grip=raking?grab:0
+ const rakeX=19-38*returningTool+work*(13+6*cos(stroke)),rakeY=-3-10*raised+work*(9-5*Math.max(0,-sin(stroke)))
  const theta=.05+work*(.18+.08*cos(stroke))
  const shaft=d=>[rakeX-d*sin(theta),rakeY-d*cos(theta)]
- if(grip>0){
-   pen.save();pen.globalAlpha=grip
-   pen.lineWidth=2.3;line(shaft(0),shaft(76))
-   pen.lineWidth=1.65;line([rakeX-8,rakeY],[rakeX+8,rakeY])
-   for(let i=-8;i<=8;i+=4)line([rakeX+i,rakeY],[rakeX+i-1,rakeY+3])
+ if(raking&&held){
+   pen.save()
+   rakeHead(rakeX,rakeY,shaft(76))
    if(work>.9){
      for(let i=0;i<4;i++){
        const f=((action-.5)/1.32+i*.05+1)%1
@@ -436,7 +471,7 @@ function draw(seconds,time=30000,real=seconds){
  ax=mix(ax,s<0?-12:2,sit);ay=mix(ay,s<0?-40:-30,sit)
  if(s===1){ax=mix(ax,neck[0]+15,scratch);ay=mix(ay,neck[1]-8+2*sin(32*t),scratch)}
  ax+=s*22*flight;ay-=29*flight
- const hold=harvest?pulse(stop,stop+.84,16,16.92):raking?grip:weeding?(s===1?work:0):job&&s===1?(watering?pulse(.4,1.15,11.6,12):pulse(tending?stop:1.9,tending?stop+.65:2.63,stop+1.65,stop+2.45)):0
+ const hold=harvest?pulse(stop,stop+.84,16,16.92):raking?grip:weeding?(s===1?work:0):job&&s===1?(watering?grab:pulse(tending?stop:1.9,tending?stop+.65:2.63,stop+1.65,stop+2.45)):0
  ax=mix(ax,24,hold);ay=mix(ay,mix(shoulder[1]+18,-4,bendDown),hold)
  if(harvest&&hold>0){
    ax=mix(ax,18+s*6,hold);ay=mix(ay,mix(shoulder[1]+23,-5,bendDown),hold)
@@ -453,7 +488,7 @@ function draw(seconds,time=30000,real=seconds){
    }
  }
  if(s===1&&watering){
-   ax=mix(ax,17-4*pour,hold);ay=mix(ay,shoulder[1]+29-4*pour,hold)
+   ax=mix(ax,17-34*returningTool-4*pour,hold);ay=mix(ay,mix(-20,shoulder[1]+29-4*pour,raised),hold)
  }
  if(s===1&&tending){ax-=7*pat;ay-=pat*(3+3*cos(16*t))}
  if(s<0&&!harvest){ax=mix(ax,-5,bendDown);ay=mix(ay,-23,bendDown)}
@@ -482,14 +517,8 @@ function draw(seconds,time=30000,real=seconds){
  }else limb(shoulder,[ax,ay],16.5,s<0?-1:1)
  oval(ax,ay,2,2.6)
  if(s===1&&carrying)oval(ax,ay,3*weight(planting),5*weight(planting),.68)
- if(s===1&&watering&&hold>0){
-   pen.save();pen.translate(ax,ay);pen.scale(hold,hold);pen.rotate(.82*pour)
-   pen.lineWidth=1.7
-   oval(-3,6,7,6,0,null)
-   line([6,13],[18,5],[19,7],[7,18])
-   pen.fillStyle=paper;pen.fillRect(-9,6,17,14);pen.strokeRect(-9,6,17,14)
-   line([17,4],[21,8]);line([-9,9],[8,9])
-   pen.restore()
+ if(s===1&&watering&&held){
+   can(ax,ay,.82*pour)
    if(pour>.55){
      const angle=.82*pour
      const ox=ax+19*cos(angle)-6*sin(angle),oy=ay+19*sin(angle)+6*cos(angle)
@@ -503,7 +532,7 @@ function draw(seconds,time=30000,real=seconds){
  }
  arm(-1);line(hip,neck);arm(1)
  // Face turns through center at the shared boundary between walks.
- const turn=dir===1&&!home?Math.abs(1-2*pivot):1-2*ramp(22.4,23.55)
+ const turn=tools?1-2*returningTool:dir===1&&!home?Math.abs(1-2*pivot):1-2*ramp(22.4,23.55)
  pen.translate(neck[0],neck[1]-15)
  pen.rotate((.24*inspect-.32*look+.05*breath*walk)*turn)
  pen.lineWidth=2.65;oval(0,0,16,15.7,-.1,paper);oval(0,0,16,15.7,-.1,null)
@@ -565,7 +594,7 @@ function frame(){
    populate(slot)
    draw((slot*12+2)*24+reel%48)
  }else if(rest)draw(5+(ms/1000)%16)
- else if(chores)draw(24*(16+Math.floor(ms/1000/13)%4)+2+(ms/1000)%13)
+ else if(chores){events=[{lap:10,arrival:240,last:240,count:3}];draw(384+ms/1000%96)}
  else if(starPreview)draw(52200,56000,ms/1000)
  else if(preview){
    const phase=(ms/1000+(sunrise?38:0))%84
