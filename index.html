@@ -459,7 +459,7 @@ function draw(seconds,time=30000,real=seconds){
    if(!timber)pen.globalAlpha=1-pulse(15,15.85,17,17.75)
  }else{place(dir*x,z);pen.scale(facing,1)}
  oval(0,0,19,2.35,0,'#211f1b24')
- const hip=[-18*sit-3*fold,-48+32*bendDown+21*sit-2*walk*cos(tau*step)]
+ const hip=[-18*sit-3*fold,-48+36*bendDown+21*sit-2*walk*cos(tau*step)]
  if(path)hip[1]+=walk*(5+4*front)
  const look=tools?0:(job?pulse(0,.4,.85,1.58):pulse(.35,.9,1.45,1.9))+pulse(13,14,16,16.8)+pulse(19.6,20,20.5,20.8)
  const inspect=tools?Math.max(grab,work)*toolReach:(job?pulse(1.35,1.95,11.6,12):pulse(8,8.65,9.4,10))+pulse(16.85,17.2,17.65,18)
@@ -522,10 +522,43 @@ function draw(seconds,time=30000,real=seconds){
  let ax=shoulder[0]+s*6+reach*17,ay=shoulder[1]+32-6*reach*reach
  ax=mix(ax,s<0?-12:2,sit);ay=mix(ay,s<0?-40:-30,sit)
  if(s===1){ax=mix(ax,neck[0]+15,scratch);ay=mix(ay,neck[1]-8+2*sin(32*t),scratch)}
- const hold=harvest?pulse(stop,stop+.84,16,16.92):raking?grip:weeding?(s===1?work:0):job&&s===1?(watering?grab:pulse(tending?stop:1.9,tending?stop+.65:2.63,stop+1.65,stop+2.45)):0
+ const hold=harvest?pulse(stop,stop+.84,16,16.92):raking?grip:weeding?(s===1?pulse(stop,stop+.45,stop+1.65,stop+2):0):job&&s===1?(watering?grab:pulse(tending?stop:1.9,tending?stop+.65:2.63,stop+1.65,stop+2.45)):0
  ax=mix(ax,24,hold);ay=mix(ay,mix(shoulder[1]+18,-4,bendDown),hold)
  if(harvest&&hold>0){
    ax=mix(ax,18+s*6,hold);ay=mix(ay,mix(shoulder[1]+23,-5,bendDown),hold)
+ }
+ if(s===1&&watering){
+   ax=mix(ax,17*toolReach-4*pour,hold);ay=mix(ay,mix(-20,shoulder[1]+29-4*pour,raised),hold)
+ }
+ if(s===1&&tending){ax-=7*pat;ay-=pat*(3+3*cos(16*t))}
+ if(s<0&&!harvest){ax=mix(ax,-5,bendDown);ay=mix(ay,-23,bendDown)}
+ if(raking){
+   // Slide each grip along the handle within the shoulder's reach.
+   const dx=rakeX-shoulder[0],dy=rakeY-shoulder[1]
+   const along=dx*sin(theta)+dy*cos(theta)
+   const span=Math.sqrt(Math.max(0,33**2-(dx*cos(theta)-dy*sin(theta))**2))
+   const hand=shaft(Math.max(along-span,Math.min(along+span,s===1?46:60)))
+   ax=mix(ax,hand[0],grip);ay=mix(ay,hand[1],grip)
+ }
+ if(weeding&&s===1){
+   ax=mix(ax,14+12*tug,hold);ay=mix(ay,shoulder[1]+mix(28,15,tug),hold)
+ }
+ const blend=job?walk*(1-hold):pulse(1.85,2.7,7.3,8.1)
+ // Limit the reach before solving the elbow. Held items use the resolved hand.
+ const dx=ax-shoulder[0],dy=ay-shoulder[1]
+ const reachScale=Math.min(1,33/Math.hypot(dx,dy))
+ ax=shoulder[0]+dx*reachScale
+ ay=shoulder[1]+dy*reachScale
+ if(blend>0){
+   // Blend joint angles so each segment keeps its length through the stride.
+   const angle=Math.atan2(dx,dy)
+   const bend=s*Math.acos(Math.min(1,Math.hypot(dx,dy)/33))
+   const upper=mix(angle+bend,.37*reach-.12+.06*s,blend)
+   const lower=mix(angle-bend,-.44*cos(phase-.32)*walk*s+.16+.14*Math.max(0,reach),blend)
+   const elbow=[shoulder[0]+16.5*sin(upper),shoulder[1]+16.5*cos(upper)]
+   ax=elbow[0]+16.5*sin(lower);ay=elbow[1]+16.5*cos(lower)
+   line(shoulder,elbow,[ax,ay])
+ }else limb(shoulder,[ax,ay],16.5,s<0?-1:1)
    if(s===1&&loaded){
      pen.save();pen.translate(ax-5,ay)
      if(timber){log(0,0);log(0,-8)}
@@ -537,35 +570,12 @@ function draw(seconds,time=30000,real=seconds){
      }
      pen.restore()
    }
- }
- if(s===1&&watering){
-   ax=mix(ax,17*toolReach-4*pour,hold);ay=mix(ay,mix(-20,shoulder[1]+29-4*pour,raised),hold)
- }
- if(s===1&&tending){ax-=7*pat;ay-=pat*(3+3*cos(16*t))}
- if(s<0&&!harvest){ax=mix(ax,-5,bendDown);ay=mix(ay,-23,bendDown)}
- if(raking){
-   const hand=shaft(s===1?46:60)
-   ax=mix(ax,hand[0],grip);ay=mix(ay,hand[1],grip)
- }
  if(weeding&&s===1){
-   ax=mix(ax,14+15*tug,work);ay=mix(ay,Math.max(shoulder[1]+22,-4-52*tug),work)
    if(action>=2.07){
      const f=smooth((action-3.25)/.82)
      weed(mix(ax,48,f),mix(ay,-2,f)-27*sin(PI*f),f*5,1-smooth((action-3.8)/.65))
    }
  }
- const blend=job?walk*(1-hold):pulse(1.85,2.7,7.3,8.1)
- if(blend>0){
-   const upper=.37*reach-.12+.06*s
-   const lower=-.44*cos(phase-.32)*walk*s+.16+.14*Math.max(0,reach)
-   const elbow=[shoulder[0]+16.5*sin(upper),shoulder[1]+16.5*cos(upper)]
-   const hand=[elbow[0]+16.5*sin(lower),elbow[1]+16.5*cos(lower)]
-   const bend=Math.sqrt(Math.max(0,16.5**2-265))
-   const joint=[mix(shoulder[0]+s*(3+32*bend/Math.sqrt(1060)),elbow[0],blend),
-                mix(shoulder[1]+16-6*bend/Math.sqrt(1060),elbow[1],blend)]
-   ax=mix(ax,hand[0],blend);ay=mix(ay,hand[1],blend)
-   line(shoulder,joint,[ax,ay])
- }else limb(shoulder,[ax,ay],16.5,s<0?-1:1)
  oval(ax,ay,2,2.6)
  if(s===1&&carrying)oval(ax,ay,3*weight(planting),5*weight(planting),.68)
  if(s===1&&watering&&held){
