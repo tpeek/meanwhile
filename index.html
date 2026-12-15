@@ -335,10 +335,12 @@ function draw(seconds,time=30000,real=seconds){
    }
  }
  const tools=raking||watering
- const dock=raking?-184:-199
+ const canX=176,canZ=-58
+ const dock=raking?-184:-canX,dockZ=watering?canZ:0
+ const bedZ=tools?depth(target.lap):0
  // Keep the original pickup and work poses, giving longer walks more time.
  const routeTime=t
- const distance=tools?Math.hypot(dir*spot(target.lap)-(raking?50:35)-dock,depth(target.lap)):0
+ const distance=tools?Math.hypot(dir*spot(target.lap)-(raking?50:35)-dock,bedZ-dockZ):0
  const crossing=6.5+Math.max(0,1-distance/240)*1.8
  const trip=(24-2.65-3-3-crossing)/2
  const cues=[0,2.65,4.15,4.15+trip,7.15+trip,7.15+2*trip,24-crossing,24]
@@ -367,13 +369,14 @@ function draw(seconds,time=30000,real=seconds){
    place(-184,0)
    if(!(held&&raking))rakeHead(19,-3,[19-76*sin(.05),-3-76*cos(.05)])
  })
- add(0,()=>{
-   place(199,0);pen.scale(-1,1)
+ add(canZ,()=>{
+   place(canX,canZ);pen.scale(-1,1)
    if(!(held&&watering))can(17,-20,0)
  })
  // Each trip starts and ends with both feet still at the tool's home.
  const dest=tools?dir*spot(target.lap)-(raking?50:35):0
- const legs=tools?[[0,2,-128,dock],[4,9,dock,dest],[13,18,dest,dock],[20,24,dock,128]]:[]
+ const legs=tools?[[0,2,-128,dock,0,dockZ],[4,9,dock,dest,dockZ,bedZ],
+   [13,18,dest,dock,bedZ,dockZ],[20,24,dock,128,dockZ,0]]:[]
  const leg=legs.find(([a,b])=>clock>=a&&clock<b)
  // Ease briefly at each end and hold a steady speed between steps.
  function stroll(u){
@@ -384,8 +387,8 @@ function draw(seconds,time=30000,real=seconds){
  }
  const progress=leg?stroll((clock-leg[0])/(leg[1]-leg[0])):0
  const routeX=leg?mix(leg[2],leg[3],progress):clock<9||clock>=18?dock:dest
- const routeZ=tools?depth(target.lap)*(stroll(Math.max(0,Math.min(1,(clock-4)/5)))-stroll(Math.max(0,Math.min(1,(clock-13)/5)))):0
- const pace=leg?progress*2*Math.max(1,Math.round(Math.hypot(leg[3]-leg[2],leg[0]===4||leg[0]===13?depth(target.lap):0)/64)):0
+ const routeZ=leg?mix(leg[4],leg[5],progress):clock<9||clock>=18?dockZ:bedZ
+ const pace=leg?progress*2*Math.max(1,Math.round(Math.hypot(leg[3]-leg[2],leg[5]-leg[4])/64)):0
  // All limbs use a forward stride. Mirror the entire pose for a reverse trip.
  const reverse=leg && leg[3]<leg[2]
  const toolReach=tools?Math.abs(1-2*pulse(12.6,13.4,17.6,18.4)):1
