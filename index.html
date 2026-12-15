@@ -336,6 +336,17 @@ function draw(seconds,time=30000,real=seconds){
  }
  const tools=raking||watering
  const dock=raking?-184:-199
+ // Keep the original pickup and work poses, giving longer walks more time.
+ const routeTime=t
+ const distance=tools?Math.hypot(dir*spot(target.lap)-(raking?50:35)-dock,depth(target.lap)):0
+ const crossing=6.5+Math.max(0,1-distance/240)*1.8
+ const trip=(24-2.65-3-3-crossing)/2
+ const cues=[0,2.65,4.15,4.15+trip,7.15+trip,7.15+2*trip,24-crossing,24]
+ const poses=[0,2,4,9,13,18,20,24]
+ if(tools){
+   const i=cues.findIndex(end=>end>routeTime)
+   t=mix(poses[i-1],poses[i],(routeTime-cues[i-1])/(cues[i]-cues[i-1]))
+ }
  const clock=t
  const grab=tools?pulse(2.1,2.65,19.35,19.9):0
  const raised=tools?pulse(2.65,3.65,18.35,19.35):0
@@ -364,9 +375,16 @@ function draw(seconds,time=30000,real=seconds){
  const dest=tools?dir*spot(target.lap)-(raking?50:35):0
  const legs=tools?[[0,2,-128,dock],[4,9,dock,dest],[13,18,dest,dock],[20,24,dock,128]]:[]
  const leg=legs.find(([a,b])=>clock>=a&&clock<b)
- const progress=leg?smooth((clock-leg[0])/(leg[1]-leg[0])):0
+ // Ease briefly at each end and hold a steady speed between steps.
+ function stroll(u){
+   const edge=.15
+   if(u<edge)return u*u/(2*edge*(1-edge))
+   if(u>1-edge)return 1-stroll(1-u)
+   return (u-edge/2)/(1-edge)
+ }
+ const progress=leg?stroll((clock-leg[0])/(leg[1]-leg[0])):0
  const routeX=leg?mix(leg[2],leg[3],progress):clock<9||clock>=18?dock:dest
- const routeZ=tools?depth(target.lap)*pulse(4,9,13,18):0
+ const routeZ=tools?depth(target.lap)*(stroll(Math.max(0,Math.min(1,(clock-4)/5)))-stroll(Math.max(0,Math.min(1,(clock-13)/5)))):0
  const pace=leg?progress*2*Math.max(1,Math.round(Math.hypot(leg[3]-leg[2],leg[0]===4||leg[0]===13?depth(target.lap):0)/64)):0
  // All limbs use a forward stride. Mirror the entire pose for a reverse trip.
  const reverse=leg && leg[3]<leg[2]
