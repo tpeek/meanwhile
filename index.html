@@ -368,8 +368,9 @@ function draw(seconds,time=30000,real=seconds){
  const routeX=leg?mix(leg[2],leg[3],progress):clock<9||clock>=18?dock:dest
  const routeZ=tools?depth(target.lap)*pulse(4,9,13,18):0
  const pace=leg?progress*2*Math.max(1,Math.round(Math.hypot(leg[3]-leg[2],leg[0]===4||leg[0]===13?depth(target.lap):0)/64)):0
- const reverse=tools&&clock<2
- const returningTool=tools?pulse(12.5,13.35,17.6,18.3):0
+ // All limbs use a forward stride. Mirror the entire pose for a reverse trip.
+ const reverse=leg && leg[3]<leg[2]
+ const toolReach=tools?Math.abs(1-2*pulse(12.6,13.4,17.6,18.4)):1
  const count=job?stepsTo(target.lap,dir):4,stop=tools?9:4+count*.59
  // Start the weeding walk earlier so the extra time at the bed
  // comes from standing idle, leaving the chair schedule intact.
@@ -415,25 +416,25 @@ function draw(seconds,time=30000,real=seconds){
  if(!asleep&&(!home||visibility>0))add(home?travel*300:harvest?mix(z,260,delivery):z,()=>{
  if(home){
    pen.globalAlpha=visibility
-   pen.translate(mix(morning?128:-128,-132,travel)-(!morning?32*sin(PI*travel):0),-98*travel)
+   pen.translate(mix(128,-132,travel),-98*travel)
    const k=1-.61*travel;pen.scale(dir*k,k)
  }else if(harvest&&action>=2.5){
    const [px,py,pk]=project(spot(target.lap)+24,depth(target.lap))
    const returning=t>=17.75
    pen.translate(mix(returning?-128:px,timber?-70:-132,delivery),mix(returning?0:py,-96,delivery))
    const k=mix(returning?1:pk,timber?.78:.39,delivery)
-   pen.scale(-k,k)
+   pen.scale(returning&&!timber?k:-k,k)
    if(!timber)pen.globalAlpha=1-pulse(15,15.85,17,17.75)
  }else{place(dir*x,z);pen.scale(facing,1)}
  oval(0,0,19,2.35,0,'#211f1b24')
  const hip=[-18*sit-3*fold,-48+32*bendDown+21*sit-2*walk*cos(tau*step)]
  const look=tools?0:(job?pulse(0,.4,.85,1.58):pulse(.35,.9,1.45,1.9))+pulse(13,14,16,16.8)+pulse(19.6,20,20.5,20.8)
- const inspect=tools?Math.max(grab,work)*(1-returningTool):(job?pulse(1.35,1.95,11.6,12):pulse(8,8.65,9.4,10))+pulse(16.85,17.2,17.65,18)
- const lean=-12*returningTool+14*bendDown+4*walk+14*fold+7*inspect-7*sit+.7*breath
+ const inspect=tools?Math.max(grab,work)*toolReach:(job?pulse(1.35,1.95,11.6,12):pulse(8,8.65,9.4,10))+pulse(16.85,17.2,17.65,18)
+ const lean=14*bendDown+4*walk+14*fold+7*inspect-7*sit+.7*breath
  const neck=[hip[0]+lean,hip[1]-34+.016*lean*lean+breath*.7]
  pen.lineWidth=3
  for(const s of [-1,1]){
- const p=(returningTool>.5?20-step:step)+(s===1?0:1),f=p%2
+ const p=step+(s===1?0:1),f=p%2
  const swing=Math.max(0,f-1)
  const offset=16-32*f+64*smooth(swing)
  const foot=[mix(mix(9*s,offset,walk),s===1?10:0,sit),-2-11*sin(PI*swing)*walk]
@@ -445,7 +446,7 @@ function draw(seconds,time=30000,real=seconds){
  const shoulder=[neck[0],neck[1]+5]
  // A rigid rake pivots through both grips. Lift its teeth on the return.
  const grip=raking?grab:0
- const rakeX=19-38*returningTool+work*(13+6*cos(stroke)),rakeY=-3-10*raised+work*(9-5*Math.max(0,-sin(stroke)))
+ const rakeX=19*toolReach+work*(13+6*cos(stroke)),rakeY=-3-10*raised+work*(9-5*Math.max(0,-sin(stroke)))
  const theta=.05+work*(.18+.08*cos(stroke))
  const shaft=d=>[rakeX-d*sin(theta),rakeY-d*cos(theta)]
  if(raking&&held){
@@ -491,7 +492,7 @@ function draw(seconds,time=30000,real=seconds){
    }
  }
  if(s===1&&watering){
-   ax=mix(ax,17-34*returningTool-4*pour,hold);ay=mix(ay,mix(-20,shoulder[1]+29-4*pour,raised),hold)
+   ax=mix(ax,17*toolReach-4*pour,hold);ay=mix(ay,mix(-20,shoulder[1]+29-4*pour,raised),hold)
  }
  if(s===1&&tending){ax-=7*pat;ay-=pat*(3+3*cos(16*t))}
  if(s<0&&!harvest){ax=mix(ax,-5,bendDown);ay=mix(ay,-23,bendDown)}
@@ -535,11 +536,11 @@ function draw(seconds,time=30000,real=seconds){
  }
  arm(-1);line(hip,neck);arm(1)
  // Face turns through center at the shared boundary between walks.
- const turn=tools?1-2*returningTool:dir===1&&!home?Math.abs(1-2*pivot):1-2*ramp(22.4,23.55)
+ const turn=tools?toolReach:harvest&&!timber&&t>=17.75?1:dir===1&&!home?Math.abs(1-2*pivot):1-2*ramp(22.4,23.55)
  pen.translate(neck[0],neck[1]-15)
  pen.rotate((.24*inspect-.32*look+.05*breath*walk)*turn)
  pen.lineWidth=2.65;oval(0,0,16,15.7,-.1,paper);oval(0,0,16,15.7,-.1,null)
- const gaze=job?turn:turn*(1-1.8*pulse(3.4,3.74,4.28,4.62))
+ const gaze=job?turn:turn*(1-.65*pulse(3.4,3.74,4.28,4.62))
  const blink=Math.pow(Math.max(0,cos(seconds*1.66)),150)
  for(const s of [-1,1]){
  const ex=7*gaze+s*3.8,ey=1-4*look+2*inspect
