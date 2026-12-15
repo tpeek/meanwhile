@@ -371,12 +371,14 @@ function draw(seconds,time=30000,real=seconds){
  const reverse=tools&&clock<2
  const returningTool=tools?pulse(12.5,13.35,17.6,18.3):0
  const count=job?stepsTo(target.lap,dir):4,stop=tools?9:4+count*.59
- // Give chores five seconds at the bed, borrowing from the seated rest.
+ // Start the weeding walk earlier so the extra time at the bed
+ // comes from standing idle, leaving the chair schedule intact.
+ if(weeding)t+=2.5*ramp(0,1.5)
  const action=t-stop
  if(tools)t=clock<9?clock:clock<=13?9+action*.625:clock-1.5
  else if(task>=0&&action>0){
    t-=Math.min(2.5,action/2)
-   t+=2.5*smooth((seconds-lap*24-16)/2)
+   if(!weeding)t+=2.5*smooth((clock-16)/2)
  }
  const stroke=tau*(action-.5)/1.32
  const work=pulse(stop,stop+.25,stop+2.2,stop+2.48)
@@ -394,7 +396,11 @@ function draw(seconds,time=30000,real=seconds){
    weeding?pulse(stop,stop+.45,stop+1.02,stop+1.35)*(1-.05*sin(action*12)**2):
    watering?.73*(grab-raised)+.18*pour:tending?pulse(stop,stop+.76,stop+1.74,stop+2.45):job?pulse(1.95,2.7,2.92,3.85)+pulse(stop+.2,stop+1,stop+1.55,stop+2.42):0
  const carrying=planting&&t>=2.75&&t<plantTime(lap)
- const sit=tools?0:dir===1&&!home?pulse(job?12:10,job?13.45:11.45,18,19.45):0
+ // Use the unmodified clock for the whole seated interval, including previews.
+ const seatedAt=job?12.95:11.45
+ const standAt=Math.max(seatedAt+10,22.95)
+ const sit=dir===1&&!home&&!tools?
+   smooth((clock-seatedAt+1.05)/1.05)-smooth((clock-standAt)/(24-standAt)):0
  const fold=sin(PI*sit)
  const correction=job?dir*spot(target.lap)-(raking?50:watering?35:24)+128-32*count:0
  // Turn toward the beds before lowering onto the chair.
@@ -564,7 +570,7 @@ function frame(){
      const slot=24+Math.floor(reel/48)%2
      populate(slot,true)
      draw((slot*12+2)*24+reel%48)
-   }else if(rest)draw(5+elapsed%16)
+   }else if(rest)draw(5+elapsed%19)
    else if(chores)draw(24*(16+Math.floor(elapsed/13)%4)+2+elapsed%13)
    else if(starPreview)draw(52200,56000,elapsed)
    else if(preview){
@@ -590,7 +596,7 @@ function frame(){
    const slot=24+Math.floor(reel/48)%2
    populate(slot)
    draw((slot*12+2)*24+reel%48)
- }else if(rest)draw(5+(ms/1000)%16)
+ }else if(rest)draw(5+(ms/1000)%19)
  else if(chores){events=[{lap:10,arrival:240,last:240,count:3}];draw(384+ms/1000%96)}
  else if(starPreview)draw(52200,56000,ms/1000)
  else if(preview){
