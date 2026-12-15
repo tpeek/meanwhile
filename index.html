@@ -407,7 +407,22 @@ function draw(seconds,time=30000,real=seconds){
   return num*(u-.46*sin(tau*u)/tau)
  }
  const u=Math.max(0,Math.min(1,(t-2)/6))
- const step=tools?pace:harvest?steps(4,count)+steps(stop+2.5,8-count)+steps(11.65,5)+steps(17.75,7):job?steps(4,count)+steps(stop+2.5,8-count):8*(u-.62*sin(tau*u)/tau)
+ // Walk in ground space. The same projected point anchors a foot
+ // throughout its stance, even while the figure grows in perspective.
+ const backFromHouse=harvest&&t>=17.75
+ const path=home||backFromHouse
+ const strides=home?12:8
+ const advance=path?stroll(Math.min(1,Math.max(0,home?(t-2)/6:(t-17.75)/4.15))):0
+ function pathPoint(f){
+   const far=home||!timber?.39:.78
+   const distance=home&&!morning?1-f:f
+   const k=far**(1-distance)
+   const q=(k-far)/(1-far)
+   return [mix(home||!timber?-132:-70,home?128:-128,q),mix(home?-98:-96,0,q),k]
+ }
+ const [pathX,pathY,pathScale]=pathPoint(advance)
+ const front=backFromHouse?(timber?.55:1)*pulse(17.75,18.15,21.85,22.55):0
+ const step=path?advance*strides:tools?pace:harvest?steps(4,count)+steps(stop+2.5,8-count)+steps(11.65,5)+steps(17.75,7):job?steps(4,count)+steps(stop+2.5,8-count):8*(u-.62*sin(tau*u)/tau)
  const walk=tools?(leg?smooth((clock-leg[0])/.35)*smooth((leg[1]-clock)/.35):0):harvest?pulse(4,4.38,stop-.38,stop)+pulse(stop+2.5,stop+2.88,14.35,14.8)+pulse(17.75,18.2,21.45,21.9):job?pulse(4,4.38,stop-.38,stop)+pulse(stop+2.5,stop+2.88,11.22,11.6):pulse(2,2.85,7.15,8)
  const pour=watering?pulse(stop,stop+.55,stop+1.85,stop+2.4):0
  const pat=tending?pulse(stop+.65,stop+.92,stop+1.65,stop+2):0
@@ -427,28 +442,28 @@ function draw(seconds,time=30000,real=seconds){
  const facing=reverse?-dir:pivot>=.5?-1:dir
  const x=tools?routeX:-128+32*step+correction*(step<count?smooth(step/count):smooth((8-step)/(8-count)))
  const z=tools?routeZ:job?depth(target.lap)*(step<=count?smooth(step/count):smooth((8-step)/(8-count))):40*sin(PI*step/8)
- const travel=morning?1-step/8:step/8
+ const travel=morning?1-advance:advance
  const delivery=harvest?pulse(stop+2.5,14.75,17.75,21.9):0
  const loaded=harvest&&action>=1.15&&t<16
  const visibility=morning?ramp(1.35,2.4):1-ramp(7.8,8.8)
  if(!asleep&&(!home||visibility>0))add(home?travel*300:harvest?mix(z,260,delivery):z,()=>{
- if(home){
-   pen.globalAlpha=visibility
-   pen.translate(mix(128,-132,travel),-98*travel)
-   const k=1-.61*travel;pen.scale(dir*k,k)
+ if(path){
+   pen.globalAlpha=home?visibility:timber?1:ramp(17,17.75)
+   pen.translate(pathX,pathY)
+   pen.scale((home?dir:timber?-1:1)*pathScale,pathScale)
  }else if(harvest&&action>=2.5){
    const [px,py,pk]=project(spot(target.lap)+24,depth(target.lap))
-   const returning=t>=17.75
-   pen.translate(mix(returning?-128:px,timber?-70:-132,delivery),mix(returning?0:py,-96,delivery))
-   const k=mix(returning?1:pk,timber?.78:.39,delivery)
-   pen.scale(returning&&!timber?k:-k,k)
+   pen.translate(mix(px,timber?-70:-132,delivery),mix(py,-96,delivery))
+   const k=mix(pk,timber?.78:.39,delivery)
+   pen.scale(-k,k)
    if(!timber)pen.globalAlpha=1-pulse(15,15.85,17,17.75)
  }else{place(dir*x,z);pen.scale(facing,1)}
  oval(0,0,19,2.35,0,'#211f1b24')
  const hip=[-18*sit-3*fold,-48+32*bendDown+21*sit-2*walk*cos(tau*step)]
+ if(path)hip[1]+=walk*(5+4*front)
  const look=tools?0:(job?pulse(0,.4,.85,1.58):pulse(.35,.9,1.45,1.9))+pulse(13,14,16,16.8)+pulse(19.6,20,20.5,20.8)
  const inspect=tools?Math.max(grab,work)*toolReach:(job?pulse(1.35,1.95,11.6,12):pulse(8,8.65,9.4,10))+pulse(16.85,17.2,17.65,18)
- const lean=14*bendDown+4*walk+14*fold+7*inspect-7*sit+.7*breath
+ const lean=14*bendDown+4*walk*(1-front)+14*fold+7*inspect-7*sit+.7*breath
  const neck=[hip[0]+lean,hip[1]-34+.016*lean*lean+breath*.7]
  pen.lineWidth=3
  for(const s of [-1,1]){
@@ -456,8 +471,22 @@ function draw(seconds,time=30000,real=seconds){
  const swing=Math.max(0,f-1)
  const offset=16-32*f+64*smooth(swing)
  const foot=[mix(mix(9*s,offset,walk),s===1?10:0,sit),-2-11*sin(PI*swing)*walk]
- limb(hip,foot,25,1)
- oval(foot[0]+3,foot[1],5.8,1.95,-.09)
+ if(path){
+   const heading=home?dir:timber?-1:1
+   const lane=home?0:timber?4:8
+   function contact(index){
+     const i=Math.max(0,Math.min(strides,index))
+     const [px,py,k]=pathPoint(i/strides)
+     const lateral=i===0||i===strides?9:lane
+     return [(heading*(px-pathX)+s*lateral*k)/pathScale,(py-pathY-2*k)/pathScale]
+   }
+   const from=Math.round(step-f+1)
+   const a=contact(from),b=contact(from+2)
+   foot[0]=mix(a[0],b[0],smooth(swing))
+   foot[1]=mix(a[1],b[1],smooth(swing))-8*sin(PI*swing)
+ }
+ limb(hip,foot,25,front>.35?s:1)
+ oval(foot[0]+3*(1-front),foot[1],5.8,1.95,-.09)
  }
  // A little backward glance, a scratch, hands braced on the ground.
  const scratch=job?0:pulse(8.2,8.7,9.5,9.98)
@@ -558,7 +587,7 @@ function draw(seconds,time=30000,real=seconds){
  pen.translate(neck[0],neck[1]-15)
  pen.rotate((.24*inspect-.32*look+.05*breath*walk)*turn)
  pen.lineWidth=2.65;oval(0,0,16,15.7,-.1,paper);oval(0,0,16,15.7,-.1,null)
- const gaze=job?turn:turn*(1-.65*pulse(3.4,3.74,4.28,4.62))
+ const gaze=backFromHouse?turn*(1-front):job?turn:turn*(1-.65*pulse(3.4,3.74,4.28,4.62))
  const blink=Math.pow(Math.max(0,cos(seconds*1.66)),150)
  for(const s of [-1,1]){
  const ex=7*gaze+s*3.8,ey=1-4*look+2*inspect
