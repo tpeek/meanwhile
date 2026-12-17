@@ -1,12 +1,45 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8">
+<html lang="en">
+<head>
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Meanwhile</title>
+<title>Meanwhile — A shared garden by Tyler Peek</title>
+<meta name="description" content="Watch a hand-drawn gardener plant and harvest a crop every five minutes. Everyone who opens Meanwhile sees the same garden at the same time.">
+<meta name="google-site-verification" content="fFiw9-o5YkOWVJU3cyVbHwzur-FuXxqnKgue2nHT9CA" />
+<link rel="icon" href="favicon.png" type="image/png" sizes="48x48">
+<link rel="icon" href="favicon.svg" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
+<link rel="canonical" href="https://tpeek.github.io/meanwhile/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Meanwhile">
+<meta property="og:title" content="Meanwhile — A shared garden by Tyler Peek">
+<meta property="og:description" content="Watch a hand-drawn gardener plant and harvest a crop every five minutes. Everyone who opens Meanwhile sees the same garden at the same time.">
+<meta property="og:url" content="https://tpeek.github.io/meanwhile/">
+<meta property="og:image" content="https://tpeek.github.io/meanwhile/garden.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="An ink-drawn gardener beside rows of seedlings, a farmhouse and a yellow sun.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Meanwhile — A shared garden by Tyler Peek">
+<meta name="twitter:description" content="Watch a hand-drawn gardener plant and harvest a crop every five minutes. Everyone who opens Meanwhile sees the same garden at the same time.">
+<meta name="twitter:image" content="https://tpeek.github.io/meanwhile/garden.png">
+<meta name="twitter:image:alt" content="An ink-drawn gardener beside rows of seedlings, a farmhouse and a yellow sun.">
 <style>
 body{margin:0;background:#fffdf8;overflow:hidden}
 canvas{display:block;width:100vw;height:100dvh}
+.garden-info{max-width:42rem;margin:auto;padding:1rem;font:1.1rem/1.5 system-ui}
+.garden-info img{width:100%;height:auto}
 </style>
+<noscript><style>body{overflow:auto}canvas{display:none}</style></noscript>
+</head>
+<body>
 <canvas aria-label="Meanwhile. A little ink figure walks among garden rows and plants and harvests one crop every five minutes."></canvas>
+<noscript><main class="garden-info">
+ <h1>Meanwhile</h1>
+ <p>Watch a hand-drawn gardener plant and harvest a crop every five minutes. Everyone who opens Meanwhile sees the same garden at the same time.</p>
+ <img src="garden.png" width="1200" height="630" alt="An ink-drawn gardener beside rows of seedlings, a farmhouse and a yellow sun.">
+ <p>Enable JavaScript to watch the garden grow.</p>
+</main></noscript>
 <script>
 const canvas=document.querySelector('canvas'), pen=canvas.getContext('2d')
 const {sin,cos,PI}=Math, tau=2*PI
@@ -705,4 +738,4 @@ if (location.origin === 'https://tpeek.github.io' &&
  const params = new URLSearchParams({p: '/meanwhile/', rnd: String(Math.random())})
  pixel.src = 'https://tpeek-meanwhile.goatcounter.com/count?' + params
 }
-</script></html>
+</script></body></html>

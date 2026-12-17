@@ -10,6 +10,6 @@ The live GitHub Pages site counts page views with one low-priority [GoatCounter]
 
 ## Publish with GitHub Pages
 
-The included GitHub Actions workflow publishes the repository root whenever changes are pushed to `main`.
+The Pages workflow checks the canonical URL, sitemap and sharing card before publishing from `main`. Run `node .github/check-seo.mjs` to repeat the check locally. The 1200 × 630 image in `garden.png` also appears when JavaScript is disabled.
 
-In the repository settings, set **Pages → Build and deployment → Source** to **GitHub Actions**. After the first successful workflow run, the site will be available at `https://<owner>.github.io/<repository>/`.
+In the repository settings, set **Pages → Build and deployment → Source** to **GitHub Actions**. The live site is [Meanwhile](https://tpeek.github.io/meanwhile/).
